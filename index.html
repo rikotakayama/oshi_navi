@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Oshi-Drive Bright Edition</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root { 
+            --bg: #f5f5f5; 
+            --panel-bg: #ffffff; 
+            --accent: #007bff; /* 視認性の高い青 */
+            --text: #333333; 
+        }
+        body { margin: 0; padding: 0; font-family: 'Hiragino Kaku Gothic ProN', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; }
+
+        /* 左側 1/3: 検索パネル */
+        #side-panel {
+            width: 33.33%;
+            background: var(--panel-bg);
+            border-right: 1px solid #ddd;
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+        }
+
+        /* 右側 2/3: 地図 */
+        #map-container { width: 66.66%; position: relative; }
+        #map { height: 100%; width: 100%; }
+
+        /* 検索ボックス */
+        .search-area { padding: 20px; background: #fff; border-bottom: 2px solid var(--accent); }
+        .search-input {
+            width: 100%; padding: 15px; border-radius: 8px; border: 2px solid #ddd;
+            background: #fff; color: #333; font-size: 1.1rem; box-sizing: border-box;
+        }
+
+        /* リスト表示 */
+        #spot-list { flex: 1; overflow-y: auto; padding: 15px; }
+        .spot-card {
+            background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 12px;
+            border: 1px solid #eee; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            cursor: pointer; transition: transform 0.2s;
+        }
+        .spot-card:active { transform: scale(0.98); background: #f0f7ff; }
+        .spot-card h3 { margin: 0; font-size: 1.1rem; color: #333; }
+        .spot-card p { margin: 8px 0; font-size: 0.9rem; color: #666; line-height: 1.4; }
+
+        /* ボタン */
+        .go-btn {
+            display: inline-block; padding: 10px 20px;
+            background: var(--accent); color: #fff; border-radius: 6px;
+            text-decoration: none; font-weight: bold; font-size: 1rem; text-align: center;
+        }
+
+        /* 現在地ボタン（大きく、見やすく） */
+        .location-btn {
+            position: absolute; bottom: 30px; right: 30px; z-index: 1000;
+            background: #fff; border: 3px solid var(--accent); width: 70px; height: 70px;
+            border-radius: 50%; cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            display: flex; align-items: center; justify-content: center; font-size: 2rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="side-panel">
+        <div class="search-area">
+            <h2 style="margin:0 0 10px 0; font-size: 1.4rem;">🌟 聖地ナビ</h2>
+            <input type="text" class="search-input" placeholder="推し名や場所を検索..." oninput="searchSpots(this.value)">
+        </div>
+        <div id="spot-list"></div>
+    </div>
+
+    <div id="map-container">
+        <div id="map"></div>
+        <button class="location-btn" onclick="locateUser()">🛰️</button>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // 地図の初期化（明るいタイルに変更）
+        const map = L.map('map').setView([35.6812, 139.7671], 13);
+        
+        // 標準的な明るいOSMタイル
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        let userMarker;
+        const spots = [
+            { name: "代々木公園", oshi: "Aさん", desc: "MV撮影地：中央広場", lat: 35.671, lng: 139.694 },
+            { name: "東京タワー", oshi: "Bくん", desc: "ドラマ最終回ロケ地", lat: 35.658, lng: 139.745 },
+            { name: "渋谷交差点", oshi: "アニメC", desc: "OPカット背景", lat: 35.659, lng: 139.700 }
+        ];
+
+        function searchSpots(query = "") {
+            const list = document.getElementById('spot-list');
+            list.innerHTML = '';
+            const filtered = spots.filter(s => s.name.includes(query) || s.oshi.includes(query));
+
+            filtered.forEach(spot => {
+                const card = document.createElement('div');
+                card.className = 'spot-card';
+                card.innerHTML = `
+                    <h3>${spot.name}</h3>
+                    <p><b>${spot.oshi}</b><br>${spot.desc}</p>
+                    <a href="google.navigation:q=${spot.lat},${spot.lng}" class="go-btn">ここへ行く</a>
+                `;
+                card.onclick = (e) => {
+                    if(e.target.className !== 'go-btn') map.flyTo([spot.lat, spot.lng], 16);
+                };
+                list.appendChild(card);
+                L.marker([spot.lat, spot.lng]).addTo(map).bindPopup(spot.name);
+            });
+        }
+
+        // 修正版：現在地取得機能
+        function locateUser() {
+            const options = {
+                enableHighAccuracy: true, // 高精度モード
+                timeout: 10000,           // 10秒でタイムアウト
+                maximumAge: 0             // キャッシュを使わない
+            };
+
+            map.locate({setView: true, maxZoom: 16, watch: false, locateOptions: options});
+        }
+
+        map.on('locationfound', (e) => {
+            if (userMarker) map.removeLayer(userMarker);
+            // 現在地をより目立つデザインに
+            userMarker = L.circleMarker(e.latlng, {
+                radius: 12, color: '#fff', weight: 3, fill: true, fillColor: '#007bff', fillOpacity: 1
+            }).addTo(map);
+        });
+
+        map.on('locationerror', (e) => {
+            alert("位置情報の取得に失敗しました。\n理由: " + e.message + "\n\n※HTTPS接続か、ブラウザの設定を確認してください。");
+        });
+
+        searchSpots();
+    </script>
+</body>
+</html>
